@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google OAuth Callback</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .container {
+            text-align: center;
+            padding: 2rem;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 1rem;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            color: #ff6b6b;
+            background: rgba(255, 107, 107, 0.1);
+            padding: 1rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="spinner"></div>
+        <h2>Processing Google Authentication...</h2>
+        <p>Please wait while we complete your sign-in.</p>
+        <div id="error-message" class="error" style="display: none;"></div>
+    </div>
+
+    <script>
+        (function() {
+            try {
+                // Get the current URL and extract parameters
+                const urlParams = new URLSearchParams(window.location.search);
+                const code = urlParams.get('code');
+                const error = urlParams.get('error');
+                const errorDescription = urlParams.get('error_description');
+
+                console.log('Google OAuth callback received:', { code, error, errorDescription });
+
+                if (error) {
+                    // Handle OAuth error
+                    console.error('Google OAuth error:', error, errorDescription);
+                    
+                    // Show error message
+                    const errorDiv = document.getElementById('error-message');
+                    errorDiv.style.display = 'block';
+                    errorDiv.innerHTML = `
+                        <strong>Authentication Error:</strong><br>
+                        ${errorDescription || error || 'Unknown error occurred'}
+                    `;
+                    
+                    // Send error to parent window
+                    if (window.opener) {
+                        window.opener.postMessage({
+                            type: 'GOOGLE_OAUTH_ERROR',
+                            error: errorDescription || error || 'Authentication failed'
+                        }, window.location.origin);
+                    }
+                    
+                    // Close popup after delay
+                    setTimeout(() => {
+                        window.close();
+                    }, 3000);
+                    
+                } else if (code) {
+                    // Success - send authorization code to parent window
+                    console.log('Google OAuth success, sending code to parent window');
+                    
+                    if (window.opener) {
+                        window.opener.postMessage({
+                            type: 'GOOGLE_OAUTH_SUCCESS',
+                            code: code
+                        }, window.location.origin);
+                        
+                        // Close popup immediately on success
+                        window.close();
+                    } else {
+                        console.error('No parent window found');
+                        const errorDiv = document.getElementById('error-message');
+                        errorDiv.style.display = 'block';
+                        errorDiv.innerHTML = 'Error: Unable to communicate with parent window.';
+                    }
+                    
+                } else {
+                    // No code or error - unexpected state
+                    console.error('No authorization code or error received');
+                    const errorDiv = document.getElementById('error-message');
+                    errorDiv.style.display = 'block';
+                    errorDiv.innerHTML = 'Error: No authorization code received from Google.';
+                    
+                    if (window.opener) {
+                        window.opener.postMessage({
+                            type: 'GOOGLE_OAUTH_ERROR',
+                            error: 'No authorization code received'
+                        }, window.location.origin);
+                    }
+                    
+                    setTimeout(() => {
+                        window.close();
+                    }, 3000);
+                }
+                
+            } catch (err) {
+                console.error('Error processing Google OAuth callback:', err);
+                
+                const errorDiv = document.getElementById('error-message');
+                errorDiv.style.display = 'block';
+                errorDiv.innerHTML = `Error: ${err.message}`;
+                
+                if (window.opener) {
+                    window.opener.postMessage({
+                        type: 'GOOGLE_OAUTH_ERROR',
+                        error: err.message
+                    }, window.location.origin);
+                }
+                
+                setTimeout(() => {
+                    window.close();
+                }, 3000);
+            }
+        })();
+    </script>
+</body>
+</html>
